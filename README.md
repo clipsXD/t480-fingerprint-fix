@@ -24,6 +24,8 @@ idempotent script, a health checker, and a clean uninstaller.
 ![fprintd-verify reporting verify-match on a ThinkPad T480](screenshot.png)
 
 ```bash
+git clone https://github.com/clipsXD/t480-fingerprint-fix.git
+cd t480-fingerprint-fix
 bash fix.sh          # asks for your sudo password once, then walks you through enrollment
 bash verify.sh       # health check — run this any time fingerprint auth acts up
 ```
