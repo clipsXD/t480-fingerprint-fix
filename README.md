@@ -74,7 +74,7 @@ for this sensor; that's a platform limitation, not something this repo can fix.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| Fingerprint stops working **after suspend/resume** | Sensor needs re-init; stock setup doesn't do it | `fix.sh` enables `open-fprintd-resume` + `open-fprintd-suspend` systemd units automatically. Verify with `verify.sh`. |
+| Fingerprint stops working **after suspend/resume** | Sensor re-enumerates on resume; the driver keeps its old USB handle → every read fails `errno 19` ("No such device"). The package's `open-fprintd-resume` unit dies on that same stale handle | `fix.sh` installs a `system-sleep` hook (`50-python-validity`) that stops the driver before sleep and restarts it after resume. If it still happens (unexpected re-enumeration): `sudo systemctl restart python3-validity`. `verify.sh` detects this exact state. |
 | `fprintd-enroll` fails: *"device busy"*, daemon won't start, or sensor was previously used with **Windows Hello** / a broken setup | Stale pairing/DB state on the sensor chip | `bash fix.sh --factory-reset` — wipes the chip's enrollment DB and re-provisions, then re-enroll. **Deletes all fingerprints stored on the sensor.** |
 | Enrollment keeps failing mid-swipe | Single template, fast/partial presses | Enroll 2+ fingers, press firmly and slowly, fully covering the sensor, keep it clean/dry. |
 | No fingerprint option in Settings → Users | Daemon isn't reporting a device yet | Run `verify.sh`; if the device count is 0, see the factory-reset row above, or reboot (power-cycles the sensor). |
@@ -165,6 +165,9 @@ python-validity path is the mature, battle-tested option and is what's scripted 
 fix.sh          # idempotent installer + enrollment (sudo prompted once)
 verify.sh       # read-only health check (no sudo needed)
 uninstall.sh    # clean revert to stock fprintd
+hooks/
+  50-python-validity   # system-sleep hook: restart the driver on resume
+                       # (fix.sh installs it; also usable manually — see file header)
 ```
 
 ## Credits

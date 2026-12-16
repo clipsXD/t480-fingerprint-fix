@@ -1,0 +1,28 @@
+#!/bin/sh
+# python-validity: never survive sleep with a stale USB handle.
+#
+# The 06cb:009a sensor re-enumerates on resume; if the driver keeps its old
+# libusb handle, every read fails with errno 19 ("No such device") and
+# fingerprint auth stays broken until the driver is restarted. The package's
+# own open-fprintd-resume.service cannot fix this — its Resume() RPC uses the
+# same stale handle and crashes.
+#
+# Install (fix.sh does this automatically):
+#   sudo install -m755 50-python-validity /usr/lib/systemd/system-sleep/
+#
+# systemd-sleep(8): hooks are called with $1=pre / $1=post and
+# $2=suspend|hibernate|hybrid-sleep|suspend-then-hibernate|resume.
+case "$1" in
+  pre)
+    systemctl stop python3-validity.service >/dev/null 2>&1 || true
+    ;;
+  post)
+    sleep 2
+    systemctl restart python3-validity.service >/dev/null 2>&1 || true
+    sleep 2
+    # second chance: if the first restart raced the re-enumeration, retry once
+    if ! systemctl is-active --quiet python3-validity.service; then
+      systemctl restart python3-validity.service >/dev/null 2>&1 || true
+    fi
+    ;;
+esac

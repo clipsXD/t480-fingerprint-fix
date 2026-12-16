@@ -44,7 +44,8 @@ fi
 log "Stopping services"
 sudo systemctl disable --now python3-validity.service 2>/dev/null || true
 sudo systemctl disable --now open-fprintd-resume.service open-fprintd-suspend.service 2>/dev/null || true
-ok "services stopped and disabled"
+sudo rm -f /usr/lib/systemd/system-sleep/50-python-validity
+ok "services stopped and disabled, sleep hook removed"
 
 # 3. remove the stack
 log "Removing packages"

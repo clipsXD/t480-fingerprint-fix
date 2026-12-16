@@ -104,7 +104,37 @@ sudo udevadm trigger -s usb 2>/dev/null || true
 log "Enabling suspend/resume re-init (the 'fingerprint breaks after sleep' fix)"
 sudo systemctl enable open-fprintd-resume.service open-fprintd-suspend.service
 sudo systemctl enable python3-validity.service
-ok "resume/suspend hooks + driver service enabled"
+
+# The package's own open-fprintd-resume.service is NOT enough: its Resume()
+# RPC talks to the driver through the STALE USB handle and dies with errno 19
+# ("No such device") exactly when the sensor re-enumerates on resume — the
+# driver then keeps failing every read until it is restarted. Install a
+# system-sleep hook that stops the driver before sleep and restarts it after
+# resume, so it always re-opens the fresh device. (systemd-sleep(8): hooks are
+# called with $1=pre / $1=post and $2=suspend|hibernate|…|resume.)
+log "Installing system-sleep driver-restart hook"
+sudo tee /usr/lib/systemd/system-sleep/50-python-validity >/dev/null <<'HOOK'
+#!/bin/sh
+# python-validity: never survive sleep with a stale USB handle.
+# The sensor re-enumerates on resume; restart the driver so it re-opens the
+# fresh device (otherwise every read fails: errno 19 "No such device").
+case "$1" in
+  pre)
+    systemctl stop python3-validity.service >/dev/null 2>&1 || true
+    ;;
+  post)
+    sleep 2
+    systemctl restart python3-validity.service >/dev/null 2>&1 || true
+    sleep 2
+    # second chance: if the first restart raced the re-enumeration, retry once
+    if ! systemctl is-active --quiet python3-validity.service; then
+      systemctl restart python3-validity.service >/dev/null 2>&1 || true
+    fi
+    ;;
+esac
+HOOK
+sudo chmod 755 /usr/lib/systemd/system-sleep/50-python-validity
+ok "resume/suspend units + driver service enabled, sleep hook installed"
 
 # --- 4. sensor firmware staging -------------------------------------------------
 # python3-validity needs the QMatcher firmware extension at

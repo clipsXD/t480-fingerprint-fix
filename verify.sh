@@ -42,6 +42,19 @@ else
   warn "python3-validity not running (state: $st) — it starts on demand; if enrollment fails check 'systemctl status python3-validity'"
 fi
 
+# 3b. stale-USB-handle detector: the driver can be "running" yet unreachable
+#     after a resume — the sensor re-enumerates, the driver keeps its old
+#     handle, and every read fails with errno 19. THE "broke after sleep" mode.
+if systemctl is-active --quiet python3-validity.service 2>/dev/null \
+   && command -v fprintd-list >/dev/null 2>&1; then
+  st_rc=0; st_out=$(timeout 10 fprintd-list "$USER" 2>&1) || st_rc=$?
+  if [ "$st_rc" -eq 0 ] && ! printf '%s' "$st_out" | grep -qE 'No such device|USBError'; then
+    ok "driver can reach the sensor (no stale USB handle)"
+  else
+    fail "driver holds a STALE USB HANDLE — sensor unreachable after resume (errno 19). Fix: sudo systemctl restart python3-validity"
+  fi
+fi
+
 # 4. driver actually sees the device (the classic failure point)
 n=$(busctl --system call net.reactivated.Fprint \
       /net/reactivated/Fprint/Manager net.reactivated.Fprint.Manager GetDevices 2>/dev/null \
